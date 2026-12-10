@@ -1,0 +1,80 @@
+# ccc 发布流水线：打 tag v* 或手动触发 → 编译 cccc.exe → 建 GitHub Release 并附二进制。
+# 全程只用 runner 自带工具链(go / gh)，除了 actions/* 不引第三方依赖。
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，如 v1.0（手动触发必填）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 单元测试
+        run: go test ./...
+
+      - name: 编译 cccc.exe
+        shell: pwsh
+        run: |
+          # 版本号：tag 触发取 ref；手动触发取输入。统一补 v 前缀做 tag、去 v 前缀写进二进制。
+          $ref = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($ref)) {
+            if ("${{ github.ref_type }}" -ne "tag") {
+              throw "手动触发必须填写 version 输入，例如 v1.0"
+            }
+            $ref = "${{ github.ref_name }}"
+          }
+          if ($ref -notmatch '^v') { $ref = "v$ref" }
+          $ver = $ref -replace '^v', ''
+          "REF=$ref"     | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          go build -trimpath -ldflags "-s -w -X main.version=$ver" -o cccc.exe ./src
+          ./cccc.exe version  # 自检：输出 cccc <version>，版本注入失败会在这里暴露
+          Get-FileHash cccc.exe -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  cccc.exe" } |
+            Out-File -FilePath cccc.exe.sha256 -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cccc-exe
+          path: |
+            cccc.exe
+            cccc.exe.sha256
+            profiles.example.json
+
+      - name: 发布 Release
+        shell: pwsh
+        run: |
+          $files = @("cccc.exe", "cccc.exe.sha256", "profiles.example.json")
+          $notes = "cccc $env:REF - Windows 单 exe 版 Claude Code 模型/apikey 切换器。附 SHA256 校验文件，用法见 Readme.md。"
+
+          gh release view $env:REF 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            # 重跑同版本：补传覆盖，保留原有 tag
+            gh release upload $env:REF @files --clobber
+          } else {
+            # tag 不存在才指定 target，否则 gh 会因为 tag 已存在报错
+            $tagExists = [bool](git ls-remote --tags origin "refs/tags/$env:REF")
+            $targetArg = if ($tagExists) { @() } else { @("--target", "${{ github.sha }}") }
+            gh release create $env:REF @files @targetArg --title "ccc $env:REF" --notes $notes
+          }
