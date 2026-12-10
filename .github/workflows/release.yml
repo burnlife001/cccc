@@ -1,5 +1,9 @@
-# ccc 发布流水线：打 tag v* 或手动触发 → 编译 cccc.exe → 建 GitHub Release 并附二进制。
-# 全程只用 runner 自带工具链(go / gh)，除了 actions/* 不引第三方依赖。
+# cccc 发布流水线：打 tag v* 或手动触发 → 编译 cccc.exe → 打包 zip →
+# 调 Gitee API 建 Release 并上传附件。
+#
+# 为什么 CI 在 GitHub：Gitee Go 内置 Go 只到 1.16，编译不了 go 1.26 的本项目；
+# 这里用 windows-latest 原生编译 Windows exe，产物经 Gitee API 发回 Gitee Release。
+# 需要 secret：GITEE_TOKEN（Gitee 私人令牌，勾选 projects 权限）。
 name: release
 
 on:
@@ -20,7 +24,9 @@ jobs:
   release:
     runs-on: windows-latest
     env:
-      GH_TOKEN: ${{ github.token }}
+      # Gitee 目标仓库（产物发布地），按需修改
+      GITEE_OWNER: burnlife
+      GITEE_REPO: cccc
     steps:
       - uses: actions/checkout@v4
 
@@ -35,7 +41,6 @@ jobs:
       - name: 编译 cccc.exe
         shell: pwsh
         run: |
-          # 版本号：tag 触发取 ref；手动触发取输入。统一补 v 前缀做 tag、去 v 前缀写进二进制。
           $ref = "${{ inputs.version }}".Trim()
           if ([string]::IsNullOrWhiteSpace($ref)) {
             if ("${{ github.ref_type }}" -ne "tag") {
@@ -49,32 +54,66 @@ jobs:
           "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
           go build -trimpath -ldflags "-s -w -X main.version=$ver" -o cccc.exe ./src
-          ./cccc.exe version  # 自检：输出 cccc <version>，版本注入失败会在这里暴露
-          Get-FileHash cccc.exe -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  cccc.exe" } |
-            Out-File -FilePath cccc.exe.sha256 -Encoding ascii
+          ./cccc.exe version  # 自检：版本注入失败会在这里暴露
+
+      - name: 打包 zip（exe + install.ps1 + 模板）
+        shell: pwsh
+        run: |
+          $stage = "release-stage"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item cccc.exe $stage\
+          Copy-Item scripts\install.ps1 $stage\
+          # 模板改名：源文件名 profiles.templae.json 历史拼写，进 zip 用标准名
+          Copy-Item dst\profiles.templae.json $stage\profiles.example.json
+          Copy-Item dst\scheduler.template.json $stage\
+
+          Compress-Archive -Path "$stage\*" -DestinationPath "cccc-windows-amd64.zip" -Force
+          $hash = (Get-FileHash cccc-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  cccc-windows-amd64.zip" | Out-File -FilePath cccc-windows-amd64.zip.sha256 -Encoding ascii
+          Get-ChildItem cccc-windows-amd64.zip* | ForEach-Object { Write-Host "  $($_.Name)  $($_.Length)" }
+
+      - name: 发布到 Gitee Release
+        shell: pwsh
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          $tag   = $env:REF
+          $owner = $env:GITEE_OWNER
+          $repo  = $env:GITEE_REPO
+          $token = $env:GITEE_TOKEN
+          if ([string]::IsNullOrWhiteSpace($token)) {
+            throw "缺少 secret GITEE_TOKEN（GitHub 仓库 Settings → Secrets）"
+          }
+          $zip = "cccc-windows-amd64.zip"
+
+          # 1) 建 Release（tag 已由发布脚本先推到 Gitee）
+          $body = @{
+            tag_name         = $tag
+            name             = "cccc $tag"
+            body             = "cccc Windows single-exe. Zip contains cccc.exe + install.ps1 + templates. Run install.ps1 to install."
+            target_commitish = "main"
+            prerelease       = "false"
+          } | ConvertTo-Json -Compress
+
+          $resp = curl.exe -sS -X POST "https://gitee.com/api/v5/repos/$owner/$repo/releases?access_token=$token" `
+            -H "Content-Type: application/json" -d $body
+          Write-Host "create release: $resp"
+          $releaseId = ($resp | ConvertFrom-Json).id
+          if (-not $releaseId) { throw "创建 Gitee release 失败：$resp" }
+
+          # 2) 上传 zip 附件
+          $up = curl.exe -sS -X POST "https://gitee.com/api/v5/repos/$owner/$repo/releases/$releaseId/attach_files" `
+            -F "access_token=$token" -F "file=@$zip;type=application/zip"
+          Write-Host "attach zip: $up"
+          if ($up -notmatch 'download_url|browser_download_url|"id"') {
+            throw "上传附件失败：$up"
+          }
+
+          Write-Host "::notice::published $tag to Gitee release (id=$releaseId)"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cccc-exe
+          name: cccc-release
           path: |
-            cccc.exe
-            cccc.exe.sha256
-            profiles.example.json
-
-      - name: 发布 Release
-        shell: pwsh
-        run: |
-          $files = @("cccc.exe", "cccc.exe.sha256", "profiles.example.json")
-          $notes = "cccc $env:REF - Windows 单 exe 版 Claude Code 模型/apikey 切换器。附 SHA256 校验文件，用法见 Readme.md。"
-
-          gh release view $env:REF 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            # 重跑同版本：补传覆盖，保留原有 tag
-            gh release upload $env:REF @files --clobber
-          } else {
-            # tag 不存在才指定 target，否则 gh 会因为 tag 已存在报错
-            $tagExists = [bool](git ls-remote --tags origin "refs/tags/$env:REF")
-            $targetArg = if ($tagExists) { @() } else { @("--target", "${{ github.sha }}") }
-            gh release create $env:REF @files @targetArg --title "ccc $env:REF" --notes $notes
-          }
+            cccc-windows-amd64.zip
+            cccc-windows-amd64.zip.sha256

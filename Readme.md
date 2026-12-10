@@ -9,26 +9,38 @@
 ---
 
 ## 前置环境:
-- Windows, `claude code`
-- clone/下载本仓库
-- Go 1.26+（仅自行构建时需要）
+- 推荐：下载 Release 里的 `cccc-windows-amd64.zip`，解压运行 `install.ps1`（无需 Go、无需 clone）
+- 自行构建（开发者）：Go 1.26+
 
 ---
 
 ## 快速开始
 
-1. 构建（或使用 Release 里的 `cccc.exe`）：
+### 方式 A：下载安装（推荐）
+
+1. 到 Gitee Releases 下载最新 `cccc-windows-amd64.zip` 并解压。
+2. 双击 `install.ps1`（或 `pwsh -NoProfile -ExecutionPolicy Bypass -File install.ps1`）：
+   - 拷贝 `cccc.exe` 到 `~\.local\bin`
+   - 生成 `profiles.json` / `scheduler.json` 模板
+   - 追加 `~\.local\bin` 到用户 PATH
+3. 编辑 `~\.local\bin\profiles.json`，填入你的 token / base_url / 模型。
+4. 新开终端调用：
+   ```bash
+   cccc list
+   cccc <profile> -p "say hello"
+   ```
+
+### 方式 B：自行构建（开发者）
+
+1. clone 本仓库。
+2. 构建：
    ```bash
    go build -o dst/cccc.exe ./src
    ```
-2. 复制 `profiles.example.json` 到 `dst/profiles.json`，填入你的 token / base_url / 模型。
-3. 安装（符号链接到 `~/.local/bin`、加 PATH）：
+3. 复制 `dst/profiles.templae.json` 为 `dst/profiles.json`，填入 token。
+4. 安装（符号链接到 `~/.local/bin`、加 PATH）：
    ```bash
    ./dst/cccc.exe install
-   ```
-4. 终端调用：
-   ```bash
-   cccc <profile> -p "say hello"
    ```
 
 ---
