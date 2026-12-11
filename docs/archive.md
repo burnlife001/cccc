@@ -36,7 +36,9 @@ token 以明文存放在 `<exeDir>/profiles.json`，这是本项目的明确取�
 ## 2. profiles.json
 
 位置：`CCC_PROFILES_PATH`（相对路径按 `<exeDir>` 解析）；未设置时
-`<exeDir>/profiles.json`。示例见 `dst/profiles.example.json`。
+`<exeDir>/profiles.json`。示例见 `dst/profiles.templae.json`（zip 包内改名为
+`profiles.example.json`）。`<exeDir>` = 实体 exe 所在目录：zip 安装时是解压目录，
+自行构建时是 `dst/`。
 
 ```json
 {

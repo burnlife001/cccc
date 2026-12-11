@@ -18,12 +18,12 @@
 
 ### 方式 A：下载安装（推荐）
 
-1. 到 Gitee Releases 下载最新 `cccc-windows-amd64.zip` 并解压。
-2. 双击 `install.ps1`（或 `pwsh -NoProfile -ExecutionPolicy Bypass -File install.ps1`）：
-   - 拷贝 `cccc.exe` 到 `~\.local\bin`
-   - 生成 `profiles.json` / `scheduler.json` 模板
+1. 到 Gitee Releases 下载最新 `cccc-windows-amd64.zip` 并解压到任意目录（下面称「解压目录」）。
+2. 双击解压目录里的 `install.ps1`（或 `pwsh -NoProfile -ExecutionPolicy Bypass -File install.ps1`）：
+   - 在 `~\.local\bin\cccc.exe` 建符号链接，指向**解压目录**的 `cccc.exe`（解压目录不能删，链接随它而变）
+   - 在**解压目录**生成 `profiles.json` / `scheduler.json` 模板（与实体 exe 同目录；程序只从这里读配置）
    - 追加 `~\.local\bin` 到用户 PATH
-3. 编辑 `~\.local\bin\profiles.json`，填入你的 token / base_url / 模型。
+3. 编辑**解压目录**里的 `profiles.json`，填入你的 token / base_url / 模型。
 4. 新开终端调用：
    ```bash
    cccc list
@@ -47,8 +47,9 @@
 
 ## profiles.json
 
-位置：`<exeDir>/profiles.json`（即 `dst/profiles.json`；可用 `CCC_PROFILES_PATH`
-覆盖，相对路径按 exe 所在目录解析）。文件不入库（见 `.gitignore`）。
+位置：`<exeDir>/profiles.json`。`<exeDir>` = 实体 exe 所在目录：zip 安装时是解压目录，
+自行构建时是 `dst/`；经符号链接调用也会解析到实体目录。可用 `CCC_PROFILES_PATH`
+覆盖，相对路径按 exe 所在目录解析。文件不入库（见 `.gitignore`）。
 
 ```json
 {
@@ -107,7 +108,7 @@
 以 `task.md` 为入口，在 Claude Code、CodeBuddy CLI、Cursor CLI 之间按额度与刷新时间
 调度**非交互**任务。任务书正文就是完整 prompt，工作目录默认文件所在目录。
 
-- 路线 / 额度人工维护在 `<exeDir>/scheduler.json`（模板 `dst/scheduler.template.json`）；
+- 路线 / 额度人工维护在 `<exeDir>/scheduler.json`（模板 `dst/scheduler.template.json`；zip 安装时 `<exeDir>` 是解压目录）；
   运行时错误写 `<exeDir>/runs/quota-state.json` 覆盖，**永不修改** `scheduler.json`。
 
 ### scheduler.json 字段
