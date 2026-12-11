@@ -5,7 +5,7 @@ description: Use when operating the cccc CLI (Windows Go tool, NOT the older ccc
 
 # cccc 操作
 
-Windows 单 exe Go CLI。仓库 `E:/__work/BaseTools/codingTools/cccc`，构建 `go build -o dst/cccc.exe ./src`，安装链接 `~/.local/bin/cccc.exe`。
+Windows 单 exe Go CLI。在仓库根目录（含 `src/`、`dst/`、`scripts/` 的那一层）构建 `go build -o dst/cccc.exe ./src`，安装链接 `~/.local/bin/cccc.exe`。
 ⚠️ `ccc` 是**另一个旧工具**（codingTools/ccc），与 cccc 不通用。
 事实源：仓库 `docs/archive.md`（架构）、`Readme.md`（用法）。
 

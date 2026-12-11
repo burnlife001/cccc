@@ -73,3 +73,7 @@ env/
 **/ccc_list.md
 # ===== Claude worktrees =====
 .claude/worktrees/
+# >>> mcu-ai managed — 链接生成物，不入库 >>>
+/mcu_ai_menu.ps1
+**/.codebuddy/
+# <<< mcu-ai managed <<<
