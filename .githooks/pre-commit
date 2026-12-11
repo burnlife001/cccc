@@ -1,0 +1,59 @@
+#!/bin/sh
+# pre-commit — 阻止明文 apikey / 配置文件入库。
+#
+# 启用（每个 clone 一次）：
+#   git config core.hooksPath .githooks
+#
+# 拦截规则（检查 staged 内容，不是工作区）：
+#   1. 任何路径下 basename 为 profiles.json 的文件 —— 明文 token 的唯一来源
+#   2. staged 内容含疑似真实 provider token（"token": "sk-..."，排除占位符）
+# 模板 profiles.example.json / profiles.templae.json 用的是占位符，放行。
+
+set -u
+
+RED='\033[0;31m'
+RST='\033[0m'
+
+fail() {
+    printf '%b\n' "${RED}[pre-commit] 拦截提交：$1${RST}" >&2
+    shift
+    for line in "$@"; do
+        printf '  %s\n' "$line" >&2
+    done
+    exit 1
+}
+
+staged=$(git diff --cached --name-only --diff-filter=ACM) || exit 1
+[ -z "$staged" ] && exit 0
+
+OLDIFS=$IFS
+IFS='
+'
+for f in $staged; do
+    IFS=$OLDIFS
+
+    case "$f" in
+        profiles.json|*/profiles.json)
+            fail "profiles.json 含明文 apikey，永不入库" \
+                 "文件：$f" \
+                 "需要模板请用 profiles.example.json / profiles.templae.json" \
+                 "取消暂存：git reset HEAD -- \"$f\""
+            ;;
+    esac
+
+    content=$(git show ":$f" 2>/dev/null) || continue
+    hit=$(printf '%s\n' "$content" \
+        | grep -Eio '"token"[[:space:]]*:[[:space:]]*"sk-[^"]{12,}"' \
+        | grep -Eiv 'your-api-key|example|placeholder|redacted|xxxx' \
+        | head -1)
+    if [ -n "$hit" ]; then
+        fail "疑似真实 apikey 出现在 $f" \
+             "命中：$hit" \
+             "取消暂存：git reset HEAD -- \"$f\""
+    fi
+
+    IFS='
+'
+done
+IFS=$OLDIFS
+exit 0
