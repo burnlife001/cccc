@@ -1,0 +1,9 @@
+{
+  "routes": [
+    {"name":"cc-minimax","model":"minimax-m3.1-flash","claude_profile":"minimax-m3.1-flash","priority":0},
+    {"name":"cb-deepseek","model":"DeepSeek-V4.1-Flash","priority":1},
+    {"name":"cb-glm","model":"glm-5.3-flash","priority":2},
+    {"name":"cur-composer","model":"composer-2.5","priority":3}
+  ],
+  "notify": {"enabled": false, "argv": []}
+}

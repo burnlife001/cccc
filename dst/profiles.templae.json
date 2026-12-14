@@ -1,0 +1,31 @@
+{
+  "providers": [
+    {
+      "title": "openrouter",
+      "base_url": "https://openrouter.ai/api",
+      "token": "sk-or-your-api-key",
+      "profiles": [
+        {
+          "name": "openrouter_qwen",
+          "model": "qwen/qwen3.8-27b",
+          "price": "0.05, 0.5",
+          "context": "262K/32K"
+        }
+      ]
+    },
+    {
+      "title": "example-provider",
+      "base_url": "https://api.example.com",
+      "token": "sk-your-api-key",
+      "profiles": [
+        {
+          "name": "example-profile",
+          "model": "example-model",
+          "haiku": "example-model-fast",
+          "sonnet": "example-model",
+          "opus": "example-model-pro"
+        }
+      ]
+    }
+  ]
+}
